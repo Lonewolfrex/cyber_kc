@@ -8,56 +8,114 @@
         body { font-family: Arial, sans-serif; margin: 2em; background: #f9f9f9; }
         h1 { color: #2c3e50; }
         form { margin-bottom: 1.5em; }
-        input, button { font-size: 1em; padding: 0.5em; }
-        .result { background: #ecf0f1; padding: 1em; border-radius: 5px; white-space: pre-wrap; }
-        #nmap_output { height: 300px; overflow-y: auto; background: #222; color: #0f0; padding: 1em; }
+        input, button, select { font-size: 1em; padding: 0.5em; margin-right: 0.5em; }
+        .result { background: #ecf0f1; padding: 1em; border-radius: 5px; white-space: pre-wrap; margin-bottom: 2em; }
+        #nmap_output, #gobuster_output {
+            height: 300px; overflow-y: auto; background: #222; color: #0f0; padding: 1em;
+        }
+        label { display: block; margin-top: 0.5em; }
     </style>
 </head>
 <body>
     <h1>Kali Linux Penetration Toolkit</h1>
-    <form id="scan-form">
-        <label for="domain">Enter Domain for DNS Lookup:</label>
-        <input type="text" id="domain" name="domain" placeholder="example.com" required />
-        <button type="submit">Start Scan</button>
-    </form>
 
+    <form id="scan-form">
+        <label for="domain">Enter Domain for DNS Lookup and Nmap Scan:</label>
+        <input type="text" id="domain" name="domain" placeholder="example.com" required />
+        <button type="submit">Start Nmap Scan</button>
+    </form>
     <div id="dns-result" class="result"></div>
     <h3>Nmap Scan Output:</h3>
     <div id="nmap_output" class="result"></div>
 
-    <script>
-        const socket = io();
+    <hr>
 
-        document.getElementById('scan-form').addEventListener('submit', e => {
-            e.preventDefault();
-            document.getElementById('dns-result').textContent = '';
-            document.getElementById('nmap_output').textContent = '';
+    <h3>Gobuster Directory Scan</h3>
+    <form id="gobuster-form">
+        <label for="gobuster-wordlist">Select Wordlist:</label>
+        <select id="gobuster-wordlist" name="gobuster-wordlist">
+            <option value="/usr/share/wordlists/dirb/common.txt">common.txt</option>
+            <option value="/usr/share/wordlists/dirb/directory-list-2.3-medium.txt">directory-list-2.3-medium.txt</option>
+            <option value="/usr/share/wordlists/dirb/big.txt">big.txt</option>
+        </select>
 
-            const domain = document.getElementById('domain').value.trim();
-            if (!domain) {
-                alert("Please enter a domain.");
-                return;
-            }
-            socket.emit('start_scan', { domain });
-        });
+        <button type="submit" id="gobuster-start-btn" disabled>Start Gobuster Scan</button>
+    </form>
+    <div id="gobuster_output" class="result"></div>
 
-        socket.on('dns_result', data => {
-            document.getElementById('dns-result').textContent = data.message;
-        });
+<script>
+    const socket = io();
 
-        socket.on('nmap_output', data => {
-            document.getElementById('nmap_output').textContent = data.line;
-        });
+    let resolvedIP = null;
 
-        socket.on('nmap_complete', data => {
-            const nmapDiv = document.getElementById('nmap_output');
-            nmapDiv.textContent += `\n\n${data.message}\n`;
-            nmapDiv.scrollTop = nmapDiv.scrollHeight;
-        });
+    // Nmap scan form
+    document.getElementById('scan-form').addEventListener('submit', e => {
+        e.preventDefault();
+        document.getElementById('dns-result').textContent = '';
+        document.getElementById('nmap_output').textContent = '';
+        document.getElementById('gobuster_output').textContent = '';
+        resolvedIP = null;
+        document.getElementById('gobuster-start-btn').disabled = true;
 
-        socket.on('error', data => {
-            document.getElementById('dns-result').textContent = data.message;
-        });
-    </script>
+        const domain = document.getElementById('domain').value.trim();
+        if (!domain) {
+            alert("Please enter a domain.");
+            return;
+        }
+        socket.emit('start_scan', { domain });
+    });
+
+    socket.on('dns_result', data => {
+        document.getElementById('dns-result').textContent = data.message;
+        resolvedIP = data.ip || null;
+        document.getElementById('gobuster-start-btn').disabled = !resolvedIP;
+    });
+
+    socket.on('nmap_output', data => {
+        document.getElementById('nmap_output').textContent = data.line;
+    });
+
+    socket.on('nmap_complete', data => {
+        const nmapDiv = document.getElementById('nmap_output');
+        nmapDiv.textContent += `\n\n${data.message}\n`;
+        nmapDiv.scrollTop = nmapDiv.scrollHeight;
+    });
+
+    socket.on('error', data => {
+        document.getElementById('dns-result').textContent = data.message;
+        document.getElementById('gobuster-start-btn').disabled = true;
+    });
+
+    // Gobuster scan form
+    document.getElementById('gobuster-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const gobusterOutputDiv = document.getElementById('gobuster_output');
+        gobusterOutputDiv.textContent = '';
+
+        if (!resolvedIP) {
+            alert("Please perform DNS lookup and Nmap scan first.");
+            return;
+        }
+
+        const wordlist = document.getElementById('gobuster-wordlist').value.trim();
+        socket.emit('start_gobuster_scan', { ip: resolvedIP, wordlist: wordlist });
+    });
+
+    socket.on('gobuster_output', data => {
+        const gobusterOutputDiv = document.getElementById('gobuster_output');
+        gobusterOutputDiv.textContent += data.line + '\n';
+        gobusterOutputDiv.scrollTop = gobusterOutputDiv.scrollHeight;
+    });
+
+    socket.on('gobuster_complete', data => {
+        const gobusterOutputDiv = document.getElementById('gobuster_output');
+        gobusterOutputDiv.textContent += '\n' + data.message + '\n';
+        gobusterOutputDiv.scrollTop = gobusterOutputDiv.scrollHeight;
+    });
+
+    socket.on('gobuster_error', data => {
+        alert('Gobuster error: ' + data.message);
+    });
+</script>
 </body>
 </html>

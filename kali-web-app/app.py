@@ -48,7 +48,7 @@ def handle_start_scan(data):
     domain = data.get('domain')
     try:
         ip_addr = socket.gethostbyname(domain)
-        emit('dns_result', {'message': f'{domain} resolved to {ip_addr}'})
+        emit('dns_result', {'message': f'{domain} resolved to {ip_addr}', 'ip': ip_addr})
 
         cmd = ['nmap', '-A', '-T4', ip_addr, '-oX', '-']
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -60,6 +60,31 @@ def handle_start_scan(data):
 
     except Exception as e:
         emit('error', {'message': f'Error: {e}'})
+
+
+@socketio.on('start_gobuster_scan')
+def handle_start_gobuster_scan(data):
+    ip_addr = data.get('ip')
+    wordlist = data.get('wordlist', '/usr/share/wordlists/dirb/common.txt')
+
+    if not ip_addr:
+        emit('gobuster_error', {'message': 'IP address is required from DNS lookup'})
+        return
+
+    try:
+        url = f"http://{ip_addr}/"
+        cmd = ['gobuster', 'dir', '-u', url, '-w', wordlist, '-t', '10', '-q']
+        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+        for line in iter(process.stdout.readline, ''):
+            if line:
+                emit('gobuster_output', {'line': line.strip()})
+        process.stdout.close()
+        process.wait()
+        emit('gobuster_complete', {'message': 'Gobuster scan completed.'})
+
+    except Exception as e:
+        emit('gobuster_error', {'message': f'Error: {e}'})
 
 
 @app.route('/', methods=['GET'])
