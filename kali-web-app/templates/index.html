@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Kali Linux Penetration Toolkit</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 2em; background: #f9f9f9; }
+        h1 { color: #2c3e50; }
+        form { margin-bottom: 1.5em; }
+        input, button { font-size: 1em; padding: 0.5em; }
+        .result { background: #ecf0f1; padding: 1em; border-radius: 5px; white-space: pre-wrap; }
+        #nmap_output { height: 300px; overflow-y: auto; background: #222; color: #0f0; padding: 1em; }
+    </style>
+</head>
+<body>
+    <h1>Kali Linux Penetration Toolkit</h1>
+    <form id="scan-form">
+        <label for="domain">Enter Domain for DNS Lookup:</label>
+        <input type="text" id="domain" name="domain" placeholder="example.com" required />
+        <button type="submit">Start Scan</button>
+    </form>
+
+    <div id="dns-result" class="result"></div>
+    <h3>Nmap Scan Output:</h3>
+    <div id="nmap_output" class="result"></div>
+
+    <script>
+        const socket = io();
+
+        document.getElementById('scan-form').addEventListener('submit', e => {
+            e.preventDefault();
+            document.getElementById('dns-result').textContent = '';
+            document.getElementById('nmap_output').textContent = '';
+
+            const domain = document.getElementById('domain').value.trim();
+            if (!domain) {
+                alert("Please enter a domain.");
+                return;
+            }
+            socket.emit('start_scan', { domain });
+        });
+
+        socket.on('dns_result', data => {
+            document.getElementById('dns-result').textContent = data.message;
+        });
+
+        socket.on('nmap_output', data => {
+            document.getElementById('nmap_output').textContent = data.line;
+        });
+
+        socket.on('nmap_complete', data => {
+            const nmapDiv = document.getElementById('nmap_output');
+            nmapDiv.textContent += `\n\n${data.message}\n`;
+            nmapDiv.scrollTop = nmapDiv.scrollHeight;
+        });
+
+        socket.on('error', data => {
+            document.getElementById('dns-result').textContent = data.message;
+        });
+    </script>
+</body>
+</html>
